@@ -1,0 +1,23 @@
+<!doctype html><html lang="es"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Miga & Miel · Aplicar mejora HU12</title><style>body{font:16px system-ui,sans-serif;background:#fff9f8;color:#3d3033;margin:0;padding:35px 20px}.wrap{max-width:720px;margin:0 auto;background:white;border:1px solid #edcdd2;border-radius:18px;padding:30px;box-shadow:0 12px 35px #ba859e20}h1{color:#994b66;font-size:24px}button{border:0;border-radius:9px;background:#a94c70;color:#fff;padding:14px 18px;font-weight:bold;cursor:pointer;margin-top:15px}input{margin:14px 0 8px}#result{padding:10px 0;line-height:1.6}li{margin:10px 0}small{color:#806e70}</style></head><body><main class="wrap"><h1>Miga & Miel — Mejora HU12</h1><p>Esta herramienta modifica <strong>únicamente</strong> el control de etapas de pedidos. No toca catálogo, fotos, login ni otros formularios.</p><ol><li>Descarga el <strong>index.html actual</strong> desde tu GitHub (no uses una copia antigua).</li><li>Selecciona ese archivo aquí.</li><li>Pulsa «Generar index.html actualizado» y guarda el resultado.</li><li>Ábrelo con Live Server, prueba retroceder un pedido confirmado y, si funciona, sustituye el <strong>index.html</strong> del repositorio con un commit.</li></ol><label><strong>Selecciona index.html</strong><br><input type="file" id="fileInput" accept=".html,text/html"></label><br><button id="apply" type="button">Generar index.html actualizado</button><p id="result" role="status" aria-live="polite"></p><small>Trabaja totalmente sin conexión. No se sube ningún archivo a Internet. El original permanece sin cambios.</small></main><script>
+const oldBtn = "${o.quoteAccepted && o.status !== 'Entregado' ? btn('Siguiente etapa →', 'advanceOrder', 'btn btn-light btn-small', `data-id=\"${o.id}\"`) : ''}${btn('Ver detalle',";
+const newBtn = "${o.quoteAccepted && o.status !== 'Entregado' ? btn('Siguiente etapa →', 'advanceOrder', 'btn btn-light btn-small', `data-id=\"${o.id}\"`) : ''}${o.quoteAccepted && stageIndex(o) > 1 ? btn('← Etapa anterior', 'previousOrderStage', 'btn btn-soft btn-small', `data-id=\"${o.id}\"`) : ''}${btn('Ver detalle',";
+const oldCase = "          case 'viewOrder': detailModal(id); break;";
+const newCase = "          case 'previousOrderStage': {\n            // Solo la administradora puede corregir etapas posteriores a la confirmación.\n            if (!adminLogged()) break;\n            const o = data.orders.find(o => o.id === id);\n            if (!o || !o.quoteAccepted) break;\n            const i = stageList.indexOf(o.status);\n            if (i <= 1) break; // No regresar a solicitud recibida tras aceptar la cotización.\n            if (!window.confirm(`¿Regresar el pedido ${id} de \"${o.status}\" a \"${stageList[i - 1]}\"?`)) break;\n            o.status = stageList[i - 1];\n            save();\n            render();\n            notify(`${id}: estado corregido a ${o.status}.`);\n            break;\n          }\n          case 'viewOrder': detailModal(id); break;";
+const fileInput=document.getElementById('fileInput');
+const result=document.getElementById('result');
+document.getElementById('apply').addEventListener('click',async()=>{
+  result.textContent='';
+  const file=fileInput.files[0];
+  if(!file){result.textContent='Primero selecciona tu archivo index.html.';return;}
+  if(file.name!=='index.html'){result.textContent='Elige el index.html actual del proyecto (nombre exacto).';return;}
+  const src=await file.text();
+  if(src.includes("case 'previousOrderStage'")){result.textContent='El archivo ya incluye esta mejora. No se realizaron cambios.';return;}
+  if(src.split(oldBtn).length!==2||src.split(oldCase).length!==2){result.textContent='No coincide con la versión esperada. No se generó ningún archivo para evitar perder funciones.';return;}
+  const changed=src.replace(oldBtn,newBtn).replace(oldCase,newCase);
+  if(changed.length<=src.length||!changed.includes("case 'previousOrderStage'")){result.textContent='No fue posible aplicar el cambio de forma segura.';return;}
+  const blob=new Blob([changed],{type:'text/html;charset=utf-8'});
+  const a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download='index.html';a.click();
+  setTimeout(()=>URL.revokeObjectURL(a.href),5000);
+  result.textContent='Listo. Se generó un index.html actualizado; el archivo original NO se modificó. Revisa el nuevo archivo antes de sustituirlo en tu proyecto.';
+});
+</script></body></html>

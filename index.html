@@ -1861,8 +1861,8 @@
 </head>
 
 <body>
-  <div class="demo-ribbon"><span class="demo-dot"></span> Prototipo  · Datos de ejemplo · le falta todavia
-    </div>
+  <div class="demo-ribbon"><span class="demo-dot"></span> Prototipo · Datos de ejemplo · le falta todavia
+  </div>
   <header class="site-header">
     <div class="container header-content">
       <button type="button" class="brand" data-route="inicio" aria-label="Ir a inicio">
@@ -1944,7 +1944,7 @@
       data.products.forEach(p => {
         const foto = fotosCatalogo[p.id];
         if (foto && typeof p.image === 'string' &&
-            (p.image.startsWith('data:image/svg+xml;base64,') || p.image === foto)) {
+          (p.image.startsWith('data:image/svg+xml;base64,') || p.image === foto)) {
           p.image = foto;
         }
       });
@@ -2048,7 +2048,7 @@
       }
       function ordersTable(orders, actions = false) {
         if (!orders.length) return '<div class="empty-state" style="margin-top:20px"><h3>No hay registros en esta sección</h3><p>Los pedidos aparecerán aquí cuando se generen.</p></div>';
-        return `<div class="table-wrap"><table class="data-table"><thead><tr><th>Folio / cliente</th><th>Producto</th><th>Recolección</th><th>Estado</th>${actions ? '<th>Acciones</th>' : ''}</tr></thead><tbody>${orders.map(o => `<tr><td><strong>${escapeHtml(o.id)}</strong><small>${escapeHtml(o.name)}</small></td><td>${escapeHtml(product(o.productId).name)}</td><td>${fmtDate(o.date)}</td><td>${statusLabel(o.status)}</td>${actions ? `<td><div class="table-actions">${o.status === 'Solicitud recibida' || o.status === 'Cotización enviada' ? btn(o.quote == null ? 'Cotizar' : 'Editar cotización', 'editQuote', 'btn btn-soft btn-small', `data-id="${o.id}"`) : ''}${o.quoteAccepted && o.status !== 'Entregado' ? btn('Siguiente etapa →', 'advanceOrder', 'btn btn-light btn-small', `data-id="${o.id}"`) : ''}${btn('Ver detalle', 'viewOrder', 'btn btn-light btn-small', `data-id="${o.id}"`)}</div></td>` : ''}</tr>`).join('')}</tbody></table></div>`;
+        return `<div class="table-wrap"><table class="data-table"><thead><tr><th>Folio / cliente</th><th>Producto</th><th>Recolección</th><th>Estado</th>${actions ? '<th>Acciones</th>' : ''}</tr></thead><tbody>${orders.map(o => `<tr><td><strong>${escapeHtml(o.id)}</strong><small>${escapeHtml(o.name)}</small></td><td>${escapeHtml(product(o.productId).name)}</td><td>${fmtDate(o.date)}</td><td>${statusLabel(o.status)}</td>${actions ? `<td><div class="table-actions">${o.status === 'Solicitud recibida' || o.status === 'Cotización enviada' ? btn(o.quote == null ? 'Cotizar' : 'Editar cotización', 'editQuote', 'btn btn-soft btn-small', `data-id="${o.id}"`) : ''}${o.quoteAccepted && o.status !== 'Entregado' ? btn('Siguiente etapa →', 'advanceOrder', 'btn btn-light btn-small', `data-id="${o.id}"`) : ''}${o.quoteAccepted && stageIndex(o) > 1 ? btn('← Etapa anterior', 'previousOrderStage', 'btn btn-soft btn-small', `data-id="${o.id}"`) : ''}${btn('Ver detalle', 'viewOrder', 'btn btn-light btn-small', `data-id="${o.id}"`)}</div></td>` : ''}</tr>`).join('')}</tbody></table></div>`;
       }
       function openModal(title, content) { dialog.innerHTML = `<div class="modal-head"><h2 id="modal-title">${title}</h2><button class="icon-button" type="button" data-action="closeModal" aria-label="Cerrar ventana">×</button></div><div class="modal-body">${content}</div>`; dialog.showModal() }
       const closeModal = () => { if (dialog.open) dialog.close() };
@@ -2223,9 +2223,34 @@
         button.disabled = true;
         button.textContent = file ? 'Procesando fotografía…' : 'Guardando cambios…';
         try {
+
           const image = file ? await photoAsDataUrl(file) : p.image;
-          const previous = {name:p.name, description:p.description, category:p.category, base:p.base, image:p.image};
-          Object.assign(p, {name, description, category, base, image});
+
+          // Guardar el precio en MySQL
+          const respuesta = await fetch(`/api/productos/${p.id}/precio`, {
+            method: 'PUT',
+            headers: {
+              'Content-Type': 'application/json'
+            },
+            body: JSON.stringify({
+              precio_base: base
+            })
+          });
+
+          const resultado = await respuesta.json();
+
+          if (!respuesta.ok) {
+            throw new Error(
+              resultado.error || 'No se pudo actualizar el precio en MySQL.'
+            );
+          }
+
+          console.log('Precio guardado en MySQL:', resultado);
+
+
+          //////////////////////////////////////////////
+          const previous = { name: p.name, description: p.description, category: p.category, base: p.base, image: p.image };
+          Object.assign(p, { name, description, category, base, image });
           try {
             localStorage.setItem(KEY, JSON.stringify(data));
           } catch (_) {
@@ -2253,7 +2278,7 @@
         const id = `PA-${data.nextId++}`;
         data.orders.push({ ...draft, id, name: draft.name.trim(), phone: draft.phone, estimate: estimate(), quote: null, quoteAccepted: false, status: 'Solicitud recibida', created: isoDate() }); save(); draft = draftDefault(); step = 1; trackId = id; navigate('seguimiento'); notify(`Solicitud ${id} registrada correctamente.`);
       }
-      document.addEventListener('click', event => {
+      document.addEventListener('click', async event => {
         const nav = event.target.closest('[data-route]'); if (nav) { event.preventDefault(); navigate(nav.dataset.route); return }
         const t = event.target.closest('[data-action]'); if (!t) return; event.preventDefault(); const a = t.dataset.action, id = t.dataset.id;
         switch (a) {
@@ -2272,7 +2297,29 @@
             const o = data.orders.find(o => o.id === id); if (o && o.quote != null && !o.quoteAccepted) { o.quoteAccepted = true; o.status = 'Confirmado'; save(); render(); notify('Cotización aceptada. Pedido confirmado en el prototipo.') } break;
           }
           case 'adminTab': adminTab = t.dataset.tab; render(); break;
-          case 'adminLogout': sessionStorage.removeItem('miga_miel_admin'); render(); notify('Saliste del panel de administración.'); break;
+
+          case 'adminLogout': {
+            try {
+              const respuesta = await fetch('/api/auth/logout', {
+                method: 'POST'
+              });
+
+              if (!respuesta.ok) {
+                throw new Error('No se pudo cerrar la sesión.');
+              }
+
+              sessionStorage.removeItem('miga_miel_admin');
+              render();
+              notify('Sesión cerrada correctamente.');
+
+            } catch (error) {
+              console.error('Error al cerrar sesión:', error);
+              notify('No se pudo cerrar sesión. Intenta nuevamente.');
+            }
+
+            break;
+          }
+
           case 'toggleProduct': { if (!adminLogged()) break; const p = data.products.find(p => p.id === Number(id) && !p.deleted); if (!p) break; p.active = !p.active; save(); render(); notify(p.active ? 'Producto disponible en catálogo.' : 'Producto oculto del catálogo.'); break }
           case 'newProduct': newProductModal(); break;
           case 'deleteProduct': deleteProductModal(id); break;
@@ -2281,6 +2328,20 @@
           case 'editQuote': quoteModal(id); break;
           case 'advanceOrder': {
             const o = data.orders.find(o => o.id === id); if (o && o.quoteAccepted) { const i = stageIndex(o); if (i < stageList.length - 1) { o.status = stageList[i + 1]; save(); render(); notify(`${id}: estado actualizado a ${o.status}`) } } break;
+          }
+          case 'previousOrderStage': {
+            // Solo la administradora puede corregir etapas posteriores a la confirmación.
+            if (!adminLogged()) break;
+            const o = data.orders.find(o => o.id === id);
+            if (!o || !o.quoteAccepted) break;
+            const i = stageList.indexOf(o.status);
+            if (i <= 1) break; // No regresar a solicitud recibida tras aceptar la cotización.
+            if (!window.confirm(`¿Regresar el pedido ${id} de "${o.status}" a "${stageList[i - 1]}"?`)) break;
+            o.status = stageList[i - 1];
+            save();
+            render();
+            notify(`${id}: estado corregido a ${o.status}.`);
+            break;
           }
           case 'viewOrder': detailModal(id); break;
           case 'removeBlocked': data.blockedDates = data.blockedDates.filter(d => d !== t.dataset.date); save(); render(); notify('Fecha nuevamente disponible.'); break;
@@ -2297,7 +2358,7 @@
         }
         if (t.dataset.draft) { draft[t.dataset.draft] = t.value; if (t.dataset.draft !== 'notes') { const box = document.querySelector('.summary'); if (box) { const s = document.createElement('div'); s.innerHTML = orderBuilder(); const newSummary = s.querySelector('.summary'); if (newSummary) box.replaceWith(newSummary) } } }
       });
-      document.addEventListener('submit', event => {
+      document.addEventListener('submit', async event => {
         const f = event.target;
         if (!['trackForm', 'loginForm', 'quoteForm', 'editProductForm', 'blockedDateForm', 'newProductForm'].includes(f.id)) return;
         event.preventDefault();
@@ -2305,9 +2366,37 @@
         if (f.id === 'editProductForm') { updateProduct(f); return; }
         if (f.id === 'trackForm') { trackId = document.getElementById('trackInput').value.trim().toUpperCase(); render(); return }
         if (f.id === 'loginForm') {
-          const ok = document.getElementById('loginEmail').value.trim().toLowerCase() === 'admin@migamiel.demo' && document.getElementById('loginPassword').value === 'demo123';
-          if (!ok) { notify('Credenciales de demostración incorrectas.'); return }
-          sessionStorage.setItem('miga_miel_admin', 'yes'); adminTab = 'resumen'; render(); notify('Bienvenida al panel de demostración.'); return;
+          const correo = document.getElementById('loginEmail').value.trim();
+          const contrasena = document.getElementById('loginPassword').value;
+
+          try {
+            const respuesta = await fetch('/api/auth/login', {
+              method: 'POST',
+              headers: {
+                'Content-Type': 'application/json'
+              },
+              body: JSON.stringify({ correo, contrasena })
+            });
+
+            const resultado = await respuesta.json();
+
+            if (!respuesta.ok ||
+              resultado.usuario?.rol !== 'administrador') {
+              notify(resultado.error || 'Acceso no autorizado.');
+              return;
+            }
+
+            sessionStorage.setItem('miga_miel_admin', 'yes');
+            adminTab = 'resumen';
+            render();
+            notify('Bienvenida al panel de administración.');
+
+          } catch (error) {
+            console.error('Error de inicio de sesión:', error);
+            notify('No se pudo conectar con el servidor.');
+          }
+
+          return;
         }
         if (f.id === 'quoteForm') {
           const amount = Number(document.getElementById('quoteAmount').value), o = data.orders.find(o => o.id === f.dataset.id);
@@ -2321,7 +2410,64 @@
         }
       });
       dialog.addEventListener('click', e => { if (e.target === dialog) closeModal() });
-      save(); render();
+
+      //--------------------------------------
+      // Consultar los productos desde MySQL
+      async function cargarProductosDesdeMySQL() {
+        try {
+          const respuesta = await fetch('/api/productos');
+
+          if (!respuesta.ok) {
+            throw new Error('No se pudo consultar MySQL');
+          }
+
+          const productosSQL = await respuesta.json();
+
+          if (!Array.isArray(productosSQL)) {
+            throw new Error('Respuesta inválida del servidor');
+          }
+
+          // Adaptar los campos de MySQL al formato
+          // que ya utiliza Miga & Miel.
+          const productosConvertidos = productosSQL.map(p => ({
+            id: Number(p.id),
+            name: p.nombre,
+            category: p.categoria,
+            description: p.descripcion,
+            base: Number(p.precio_base),
+            image: p.imagen,
+            active: Boolean(p.activo),
+            deleted: false
+          }));
+
+          // Actualizar los productos en memoria,
+          // conservando los datos de pedidos existentes.
+          productosConvertidos.forEach(productoSQL => {
+            const productoLocal = data.products.find(
+              p => p.id === productoSQL.id
+            );
+
+            if (productoLocal) {
+              Object.assign(productoLocal, productoSQL);
+            } else {
+              data.products.push(productoSQL);
+            }
+          });
+
+          render();
+
+          console.log(
+            'Productos obtenidos de MySQL:',
+            productosConvertidos.length
+          );
+
+        } catch (error) {
+          console.error('Error al cargar catálogo:', error);
+        }
+      }
+      save();
+      render();
+      cargarProductosDesdeMySQL();
     })();
 
   </script>

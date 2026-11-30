@@ -13,3 +13,37 @@ datos.orders = [];
 datos.nextId = 1001;
 localStorage.setItem('miga_miel_demo_v3', JSON.stringify(datos));
 location.reload();
+------------------------------------------------------------
+SQL
+//iniciar server
+
+cd backend
+node server.js
+------------
+
+Administrador registrado correctamente.
+Correo: admin@migamiel.demo
+Contraseña provisional: 5sPpoZ13ToBo-YB3HS0_t5zO
+-------------------
+
+http://localhost:3000/api/auth/sesion
+-----------
+USE miga_miel;
+
+SHOW TABLES;
+-------------------
+PASTELES
+SELECT id, nombre, categoria, precio_base, activo
+FROM productos
+ORDER BY id;
+------------------------------
+CAMBIAR PRECIO
+USE miga_miel;
+
+UPDATE productos
+SET precio_base = 550.00
+WHERE id = 1;
+
+SELECT id, nombre, precio_base
+FROM productos
+WHERE id = 1;
