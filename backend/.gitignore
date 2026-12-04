@@ -1,2 +1,18 @@
+# Archivos privados
 .env
+**/.env
+
+# Dependencias de Node.js
 node_modules/
+**/node_modules/
+
+# Respaldo de MySQL con datos personales
+miga_miel.sql
+
+# Archivos temporales
+.DS_Store
+Thumbs.db
+*.log
+
+# Configuración de Visual Studio Code
+.vscode/
