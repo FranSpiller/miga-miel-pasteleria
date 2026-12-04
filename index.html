@@ -1971,7 +1971,59 @@
       const btn = (label, action, classes = 'btn btn-primary', attrs = '') => `<button type="button" class="${classes}" data-action="${action}" ${attrs}>${label}</button>`;
       const productCard = p => `<article class="product-card"><img src="${p.image}" alt="Imagen del pastel ${escapeHtml(p.name)}" class="product-img"><div class="product-info"><div class="product-topline"><span class="category">${escapeHtml(p.category)}</span><span class="tag green">Por encargo</span></div><h3>${escapeHtml(p.name)}</h3><p>${escapeHtml(p.description)}</p><div class="product-footer"><div class="product-price">${money(p.base)}<small>desde · precio referencial</small></div><div style="display:flex;gap:7px;align-items:center;flex-wrap:wrap">${btn('Detalles', 'productDetails', 'btn btn-light btn-small', `data-id="${p.id}"`)}${btn('Personalizar ↗', 'choose', 'btn btn-soft btn-small', `data-id="${p.id}"`)}</div></div></div></article>`;
       function notify(message) { const t = document.getElementById('toast'); t.textContent = message; t.classList.add('show'); clearTimeout(toastTimer); toastTimer = setTimeout(() => t.classList.remove('show'), 3200) }
-      function navigate(next) { route = next; render(); window.scrollTo({ top: 0, behavior: 'instant' }) }
+
+      function navigate(next) {
+        route = next;
+        render();
+
+        window.scrollTo({
+          top: 0,
+          behavior: 'instant'
+        });
+
+        // Actualizar pedidos al entrar a Administración
+        if (next === 'admin' && adminLogged()) {
+          cargarPedidosAdminDesdeMySQL();
+        }
+      }
+
+      // Obtener los pedidos administrativos desde MySQL
+      async function cargarPedidosAdminDesdeMySQL() {
+
+        try {
+          const respuesta = await fetch('/api/admin/pedidos');
+
+          const resultado = await respuesta.json();
+
+          if (!respuesta.ok) {
+            throw new Error(
+              resultado.error || 'No se pudieron cargar los pedidos.'
+            );
+          }
+
+          if (!Array.isArray(resultado.pedidos)) {
+            throw new Error('La respuesta del servidor no es válida.');
+          }
+
+          // Utilizar los pedidos reales de MySQL en el panel
+          data.orders = resultado.pedidos;
+
+          console.log(
+            'Pedidos cargados desde MySQL:',
+            data.orders.length
+          );
+
+          // Actualizar la pantalla sin recargar el navegador
+          if (route === 'admin' && adminLogged()) {
+            render();
+          }
+
+        } catch (error) {
+          console.error('Error al cargar pedidos:', error);
+          notify('No se pudieron actualizar los pedidos desde MySQL.');
+        }
+      }
+
       const pageIntro = (label, title, desc) => `<section class="page-intro"><span class="eyebrow">${label}</span><h1>${title}</h1><p>${desc}</p></section>`;
       function render() {
         document.querySelectorAll('.nav-link').forEach(n => n.classList.toggle('active', n.id === `nav-${route}`));
@@ -2016,21 +2068,368 @@
       <div class="builder-layout"><section class="panel"><div class="panel-body">${stepper()}<h2 class="panel-title">${['Elige tu pastel', 'Agrega los detalles', '¿Cuándo lo necesitas?'][step - 1]}</h2><p class="panel-sub">${['Comencemos por tu favorito y su tamaño.', 'Personaliza sabor, relleno y decoración.', 'Comparte tus datos para registrar tu solicitud.'][step - 1]}</p>${fields}<div class="button-row">${step > 1 ? btn('← Regresar', 'prevStep', 'btn btn-light') : btn('← Ver catálogo', 'goCatalog', 'btn btn-light')}${btn(step === 3 ? 'Enviar solicitud →' : 'Continuar →', step === 3 ? 'submitOrder' : 'nextStep')}</div></div></section>
       <aside class="panel summary"><img class="summary-image" src="${p.image}" alt="${escapeHtml(p.name)}"><div class="summary-body"><span class="eyebrow">TU SELECCIÓN</span><h3>${escapeHtml(p.name)}</h3><div class="summary-list"><div class="summary-row"><span>Tamaño</span><strong>${escapeHtml(draft.size)}</strong></div><div class="summary-row"><span>Sabor / relleno</span><strong>${escapeHtml(draft.flavor)} / ${escapeHtml(draft.filling)}</strong></div><div class="summary-row"><span>Decoración</span><strong>${escapeHtml(draft.decor)}</strong></div>${draft.date ? `<div class="summary-row"><span>Fecha</span><strong>${fmtDate(draft.date)}</strong></div>` : ''}</div><div class="summary-total"><span>Estimado desde</span><strong>${money(estimate())}</strong></div><div class="info-box">Monto ilustrativo sujeto a cotización. No se realiza ningún cobro.</div></div></aside></div>`;
       }
+
+      let pedidoConsultadoSQL = null;
+      let telefonoConsulta = '';
+      let errorConsultaPedido = '';
+
       function tracking() {
-        const order = data.orders.find(o => o.id.toLowerCase() === trackId.trim().toLowerCase());
-        return `${pageIntro('SEGUIMIENTO', 'Consulta tu pedido', 'Escribe tu folio para revisar el estado de tu pastel y responder a la cotización.')}
-      <div class="track-layout"><aside class="panel order-search"><h3>¿Ya hiciste un pedido?</h3><p class="muted">Ingresa el folio recibido al enviar tu solicitud.</p><form id="trackForm"><label class="form-label" for="trackInput">Folio de pedido</label><input id="trackInput" class="field" value="${escapeHtml(trackId)}" placeholder="PA-1001" required><button type="submit" class="btn btn-primary btn-wide" style="margin-top:12px">Buscar mi pedido →</button></form><div class="info-box"><strong>Prueba de demostración:</strong> utiliza <b>PA-1001</b> para ver una cotización pendiente o <b>PA-1002</b> para ver un pedido en preparación.</div></aside>
-      <div class="order-result">${order ? orderDetail(order) : `<div class="empty-state"><span class="empty-state-icon">📦</span><h3>Sin resultados</h3><p>No encontramos ese folio. Revisa que esté escrito correctamente o utiliza uno de los ejemplos.</p></div>`}</div></div>`;
+        const order = pedidoConsultadoSQL &&
+          pedidoConsultadoSQL.id === trackId
+          ? pedidoConsultadoSQL
+          : null;
+
+        return `
+    ${pageIntro(
+          'SEGUIMIENTO',
+          'Consulta tu pedido',
+          'Ingresa tu folio y teléfono para consultar tu pedido en MySQL.'
+        )}
+
+    <div class="track-layout">
+
+        <aside class="panel order-search">
+            <h3>¿Ya hiciste un pedido?</h3>
+            <p class="muted">
+                Ingresa los datos utilizados al registrar tu solicitud.
+            </p>
+
+            <form id="trackForm">
+
+                <label class="form-label" for="trackInput">
+                    Folio de pedido
+                </label>
+
+                <input
+                    id="trackInput"
+                    class="field"
+                    value="${escapeHtml(trackId)}"
+                    placeholder="PA-XXXXXXXXXXXX"
+                    required
+                >
+
+                <label
+                    class="form-label"
+                    for="trackPhone"
+                    style="margin-top:15px"
+                >
+                    Teléfono de 10 dígitos
+                </label>
+
+                <input
+                    id="trackPhone"
+                    class="field"
+                    type="tel"
+                    inputmode="numeric"
+                    maxlength="10"
+                    value="${escapeHtml(telefonoConsulta)}"
+                    placeholder="Teléfono registrado"
+                    required
+                >
+
+                <button
+                    type="submit"
+                    class="btn btn-primary btn-wide"
+                    style="margin-top:12px"
+                >
+                    Buscar mi pedido →
+                </button>
+
+            </form>
+
+            ${errorConsultaPedido
+            ? `<div class="notice" style="margin-top:15px">
+                    ${escapeHtml(errorConsultaPedido)}
+                   </div>`
+            : ''
+          }
+
+        </aside>
+
+        <div class="order-result">
+            ${order
+            ? orderDetail(order)
+            : `<div class="empty-state">
+                    <h3>Consulta tu pedido</h3>
+                    <p>
+                        Introduce el folio y el teléfono para
+                        recuperar la información desde MySQL.
+                    </p>
+                   </div>`
+          }
+        </div>
+
+    </div>`;
       }
+      let pagoSimuladoResultado = null;
+
+
+      // Recuperar desde MySQL un pago realizado anteriormente
+      async function consultarPagoSimuladoMySQL(folio, telefono) {
+
+        const respuesta = await fetch(
+          '/api/pedidos/consultar-pago',
+          {
+            method: 'POST',
+            headers: {
+              'Content-Type': 'application/json'
+            },
+            body: JSON.stringify({
+              folio,
+              telefono
+            })
+          }
+        );
+
+        const resultado = await respuesta.json();
+
+        if (!respuesta.ok) {
+          throw new Error(
+            resultado.error || 'No se pudo consultar el pago.'
+          );
+        }
+
+        if (resultado.pagado) {
+
+          pagoSimuladoResultado = {
+            folio: resultado.folio,
+            referencia: resultado.referencia,
+            monto: resultado.monto
+          };
+
+        } else {
+
+          pagoSimuladoResultado = null;
+
+        }
+      }
+
+
       function orderDetail(o) {
-        const p = product(o.productId), current = stageIndex(o), status = o.status;
-        return `<section class="panel order-detail"><div class="order-head"><div><span class="eyebrow">DETALLE DE PEDIDO</span><h3>${escapeHtml(o.id)}</h3><p class="muted">Solicitud de ${escapeHtml(o.name)}</p></div>${statusLabel(status)}</div><div class="order-meta"><div class="meta-item"><small>Pastel</small><strong>${escapeHtml(p.name)}</strong></div><div class="meta-item"><small>Fecha solicitada</small><strong>${fmtDate(o.date)}</strong></div><div class="meta-item"><small>Tamaño</small><strong>${escapeHtml(o.size)}</strong></div><div class="meta-item"><small>Sabor / relleno</small><strong>${escapeHtml(o.flavor)} / ${escapeHtml(o.filling)}</strong></div></div>
-      <h3>Seguimiento</h3><div class="progress-line">${['Solicitud', 'Confirmado', 'Preparación', 'Listo', 'Entregado'].map((s, i) => `<div class="progress-point ${i < current ? 'done' : i === current ? 'active' : ''}"><span class="progress-dot">${i < current ? '✓' : i + 1}</span><span>${s}</span></div>`).join('')}</div>
-      ${o.quote !== null && o.quote !== undefined ? `<div class="quote-box"><div class="quote-box-head"><strong>Cotización de tu pastel</strong><span class="tag ${o.quoteAccepted ? 'green' : 'gold'}">${o.quoteAccepted ? 'Aceptada' : 'Pendiente de aceptación'}</span></div><div class="quote-price">${money(o.quote)}</div><p>Esta cotización es una simulación y no genera un cargo.</p>${!o.quoteAccepted ? btn('Aceptar cotización ✓', 'acceptQuote', 'btn btn-primary', `data-id="${o.id}"`) : `<div class="notice green"><strong>¡Cotización aceptada!</strong> Tu pedido está confirmado en el prototipo.</div>`}</div>` : `<div class="notice"><strong>Cotización pendiente.</strong> La propietaria revisará los detalles antes de confirmar un precio.</div>`}
-      </section>`;
+
+        const p = product(o.productId);
+        const current = stageIndex(o);
+        const status = o.status;
+
+        return `
+    <section class="panel order-detail">
+
+        <div class="order-head">
+            <div>
+                <span class="eyebrow">DETALLE DE PEDIDO</span>
+                <h3>${escapeHtml(o.id)}</h3>
+                <p class="muted">
+                    Solicitud de ${escapeHtml(o.name)}
+                </p>
+            </div>
+
+            ${statusLabel(status)}
+        </div>
+
+        <div class="order-meta">
+
+            <div class="meta-item">
+                <small>Pastel</small>
+                <strong>${escapeHtml(p.name)}</strong>
+            </div>
+
+            <div class="meta-item">
+                <small>Fecha solicitada</small>
+                <strong>${fmtDate(o.date)}</strong>
+            </div>
+
+            <div class="meta-item">
+                <small>Tamaño</small>
+                <strong>${escapeHtml(o.size)}</strong>
+            </div>
+
+            <div class="meta-item">
+                <small>Sabor / relleno</small>
+                <strong>
+                    ${escapeHtml(o.flavor)} /
+                    ${escapeHtml(o.filling)}
+                </strong>
+            </div>
+
+        </div>
+
+        <h3>Seguimiento</h3>
+
+        <div class="progress-line">
+
+            ${[
+            'Solicitud',
+            'Confirmado',
+            'Preparación',
+            'Listo',
+            'Entregado'
+          ].map((s, i) => `
+
+                <div class="progress-point ${i < current
+              ? 'done'
+              : i === current
+                ? 'active'
+                : ''
+            }">
+
+                    <span class="progress-dot">
+                        ${i < current ? '✓' : i + 1}
+                    </span>
+
+                    <span>${s}</span>
+
+                </div>
+
+            `).join('')}
+
+        </div>
+
+        <!-- COTIZACIÓN -->
+
+        ${o.quote !== null && o.quote !== undefined ? `
+
+            <div class="quote-box">
+
+                <div class="quote-box-head">
+                    <strong>Cotización de tu pastel</strong>
+
+                    <span class="tag ${o.quoteAccepted ? 'green' : 'gold'
+            }">
+                        ${o.quoteAccepted
+              ? 'Aceptada'
+              : 'Pendiente de aceptación'
+            }
+                    </span>
+                </div>
+
+                <div class="quote-price">
+                    ${money(o.quote)}
+                </div>
+
+                <p>
+                    El importe final corresponde a la
+                    cotización registrada para este pedido.
+                </p>
+
+                ${!o.quoteAccepted
+
+              ? btn(
+                'Aceptar cotización ✓',
+                'acceptQuote',
+                'btn btn-primary',
+                `data-id="${escapeHtml(o.id)}"`
+              )
+
+              : `
+                        <div class="notice green">
+                            <strong>¡Cotización aceptada!</strong>
+                            Tu cotización está confirmada.
+                        </div>
+                    `
+            }
+
+            </div>
+
+        ` : `
+
+            <div class="notice">
+                <strong>Cotización pendiente.</strong>
+                La propietaria revisará los detalles antes
+                de confirmar un precio.
+            </div>
+
+        `}
+
+
+        <!-- PAGO SIMULADO -->
+
+        ${o.quoteAccepted &&
+            o.quote !== null &&
+            o.quote !== undefined &&
+            o.status !== 'Entregado' ? `
+
+            <div class="quote-box" style="margin-top:20px">
+
+                <h3>Pago de demostración</h3>
+
+                <p>
+                    Importe de la cotización:
+                    <strong>${money(o.quote)}</strong>
+                </p>
+
+                ${pagoSimuladoResultado?.folio === o.id ? `
+
+                    <div class="notice green">
+
+                        <strong>
+                            ¡Pago simulado aprobado!
+                        </strong>
+
+                        <p>
+                            Referencia:
+                            ${escapeHtml(
+              pagoSimuladoResultado.referencia
+            )}
+                        </p>
+
+                        <p>
+                            No se realizó ningún cobro real.
+                        </p>
+
+                    </div>
+
+                ` : `
+
+                    <p class="muted">
+                        Esta operación es una simulación
+                        académica. No ingreses datos
+                        bancarios reales.
+                    </p>
+
+                    <label
+                        class="form-label"
+                        for="metodoPagoDemo"
+                    >
+                        Método de pago simulado
+                    </label>
+
+                    <select
+                        id="metodoPagoDemo"
+                        class="field"
+                    >
+
+                        <option value="tarjeta_simulada">
+                            Tarjeta simulada
+                        </option>
+
+                        <option value="transferencia_simulada">
+                            Transferencia simulada
+                        </option>
+
+                    </select>
+
+                    <button
+                        type="button"
+                        class="btn btn-primary btn-wide"
+                        data-action="pagoSimulado"
+                        data-id="${escapeHtml(o.id)}"
+                        style="margin-top:12px"
+                    >
+                        Realizar pago simulado →
+                    </button>
+
+                `}
+
+            </div>
+
+        ` : ''}
+
+    </section>
+    `;
       }
+
       function adminLogin() {
-        return `<div class="login-wrap"><section class="panel login-panel"><span class="eyebrow">ACCESO DE DEMOSTRACIÓN</span><div class="login-icon">✿</div><h1>Panel de pastelería</h1><p>Accede al espacio de la administradora para revisar solicitudes, generar cotizaciones y dar seguimiento a los pedidos.</p><form id="loginForm"><div class="form-group"><label class="form-label" for="loginEmail">Correo electrónico</label><input type="email" id="loginEmail" class="field" value="admin@migamiel.demo" required></div><div class="form-group"><label class="form-label" for="loginPassword">Contraseña</label><input type="password" id="loginPassword" class="field" value="demo123" required></div><button class="btn btn-primary btn-wide" type="submit">Entrar al panel →</button></form><div class="info-box"><strong>Contraseña y usuario</strong><br>Correo: admin@migamiel.demo<br>Contraseña: demo123<br></div></section></div>`;
+        return `<div class="login-wrap"><section class="panel login-panel"><span class="eyebrow">ACCESO DE DEMOSTRACIÓN</span><div class="login-icon">✿</div><h1>Panel de pastelería</h1><p>Accede al espacio de la administradora para revisar solicitudes, generar cotizaciones y dar seguimiento a los pedidos.</p><form id="loginForm"><div class="form-group"><label class="form-label" for="loginEmail">Correo electrónico</label><input type="email" id="loginEmail" class="field" value="admin@migamiel.demo" required></div><div class="form-group"><label class="form-label" for="loginPassword">Contraseña</label><input type="password" id="loginPassword" class="field" value="5sPpoZ13ToBo-YB3HS0_t5zO" required></div><button class="btn btn-primary btn-wide" type="submit">Entrar al panel →</button></form><div class="info-box"><strong>Contraseña y usuario</strong><br>Correo: admin@migamiel.demo<br>Contraseña: 5sPpoZ13ToBo-YB3HS0_t5zO<br></div></section></div>`;
       }
       const adminNames = { resumen: 'Resumen del negocio', catalogo: 'Administrar catálogo', solicitudes: 'Solicitudes de pedido', cotizaciones: 'Elaborar cotizaciones', calendario: 'Fechas de recolección', pedidos: 'Control de pedidos' };
       function adminView() {
@@ -2104,44 +2503,123 @@
           reader.readAsDataURL(file);
         });
       }
+
       async function createProduct(form) {
-        if (!adminLogged()) { notify('No tienes una sesión administrativa activa.'); return; }
+        if (!adminLogged()) {
+          notify('No tienes una sesión administrativa activa.');
+          return;
+        }
+
         const name = document.getElementById('newCakeName').value.trim();
         const description = document.getElementById('newCakeDescription').value.trim();
         const category = document.getElementById('newCakeCategory').value;
         const base = Number(document.getElementById('newCakePrice').value);
         const file = document.getElementById('newCakePhoto').files[0];
-        if (!name || !description || name.length > 80 || description.length > 300 || !['Clásicos', 'Frutales', 'Especiales'].includes(category) || !Number.isInteger(base) || base < 1 || base > 1000000) {
-          notify('Revisa el nombre, la descripción, la categoría y el precio.'); return;
+
+        if (
+          !name ||
+          !description ||
+          name.length > 80 ||
+          description.length > 300 ||
+          !['Clásicos', 'Frutales', 'Especiales'].includes(category) ||
+          !Number.isInteger(base) ||
+          base < 1 ||
+          base > 1000000 ||
+          !file
+        ) {
+          notify('Completa los datos y selecciona una fotografía.');
+          return;
         }
-        if (data.products.some(p => !p.deleted && p.name.trim().toLowerCase() === name.toLowerCase())) {
-          notify('Ya existe un pastel con ese nombre en el catálogo.'); return;
+
+        if (
+          data.products.some(p =>
+            !p.deleted &&
+            p.name.trim().toLowerCase() === name.toLowerCase()
+          )
+        ) {
+          notify('Ya existe un pastel con ese nombre.');
+          return;
         }
+
         const button = form.querySelector('button[type="submit"]');
         button.disabled = true;
-        button.textContent = 'Guardando fotografía…';
+        button.textContent = 'Guardando pastel en MySQL…';
+
         try {
-          const image = await photoAsDataUrl(file);
-          const id = Math.max(0, ...data.products.map(p => Number(p.id) || 0)) + 1;
-          const newProduct = { id, name, category, base, description, image, active: true };
-          data.products.push(newProduct);
+          // Preparar los datos del formulario
+          const datosFormulario = new FormData();
+
+          datosFormulario.append('nombre', name);
+          datosFormulario.append('categoria', category);
+          datosFormulario.append('descripcion', description);
+          datosFormulario.append('precio_base', base);
+          datosFormulario.append('imagen', file);
+
+          // Enviar el pastel al servidor Node.js
+          const respuesta = await fetch('/api/productos', {
+            method: 'POST',
+            body: datosFormulario
+          });
+
+          const resultado = await respuesta.json();
+
+          if (!respuesta.ok) {
+            throw new Error(
+              resultado.error || 'No se pudo guardar el pastel.'
+            );
+          }
+
+          // Convertir el producto de MySQL al formato de la página
+          const productoSQL = resultado.producto;
+
+          const newProduct = {
+            id: Number(productoSQL.id),
+            name: productoSQL.nombre,
+            category: productoSQL.categoria,
+            description: productoSQL.descripcion,
+            base: Number(productoSQL.precio_base),
+            image: productoSQL.imagen,
+            active: Boolean(productoSQL.activo),
+            deleted: false
+          };
+
+          // Actualizar el catálogo en pantalla
+          const indiceExistente = data.products.findIndex(
+            p => p.id === newProduct.id
+          );
+
+          if (indiceExistente >= 0) {
+            data.products[indiceExistente] = newProduct;
+          } else {
+            data.products.push(newProduct);
+          }
+
+          // Conservar también la copia local cuando sea posible
           try {
             localStorage.setItem(KEY, JSON.stringify(data));
-          } catch (_) {
-            data.products.pop();
-            throw new Error('No hay espacio para guardar este pastel en el navegador. Prueba una fotografía más pequeña.');
+          } catch (error) {
+            console.warn(
+              'El producto está en MySQL, pero no se guardó la copia local.',
+              error
+            );
           }
+
           closeModal();
           adminTab = 'catalogo';
           render();
-          notify(`Pastel «${name}» agregado al catálogo.`);
+
+          notify(`Pastel «${name}» guardado correctamente en MySQL.`);
+
         } catch (error) {
-          notify(error?.message || 'No fue posible guardar el pastel.');
+          console.error('Error al agregar pastel:', error);
+          notify(error.message || 'No fue posible agregar el pastel.');
+
         } finally {
           button.disabled = false;
           button.textContent = 'Guardar pastel';
         }
       }
+
       // HU09: eliminar productos del catálogo sin perder pedidos históricos.
       function deleteProductModal(id) {
         if (!adminLogged()) { notify('Debes iniciar sesión como administradora.'); return; }
@@ -2155,37 +2633,65 @@
           <div class="notice"><strong>Antes de continuar</strong>${escapeHtml(message)}</div>
           <div class="button-row">${btn('Cancelar', 'closeModal', 'btn btn-light')}${btn('Sí, eliminar pastel', 'confirmDeleteProduct', 'btn btn-danger', `data-id="${p.id}"`)}</div>`);
       }
-      function deleteProduct(id) {
-        if (!adminLogged()) { notify('Debes iniciar sesión como administradora.'); return; }
-        const p = data.products.find(p => p.id === Number(id) && !p.deleted);
-        if (!p) { closeModal(); notify('El pastel ya no está disponible.'); return; }
-        const prior = JSON.stringify(data);
-        const hasOrders = data.orders.some(o => Number(o.productId) === p.id);
-        if (hasOrders) {
-          // Archivado interno: mantiene nombre e imagen en pedidos anteriores.
-          p.active = false;
-          p.deleted = true;
-        } else {
-          // Sin referencias a pedidos: eliminación de la lista de productos.
-          data.products = data.products.filter(item => item.id !== p.id);
-        }
-        if (Number(draft.productId) === p.id) {
-          draft.productId = data.products.find(item => item.active && !item.deleted)?.id ?? null;
-          step = 1;
-        }
-        try {
-          localStorage.setItem(KEY, JSON.stringify(data));
-        } catch (_) {
-          data = JSON.parse(prior);
-          closeModal();
-          render();
-          notify('No se pudo guardar la eliminación. Inténtalo de nuevo.');
+
+      async function deleteProduct(id) {
+        if (!adminLogged()) {
+          notify('Debes iniciar sesión como administradora.');
           return;
         }
-        closeModal();
-        render();
-        notify(hasOrders ? 'Pastel eliminado del catálogo. Sus pedidos anteriores se conservaron.' : 'Pastel eliminado del catálogo.');
+
+        const p = data.products.find(
+          p => p.id === Number(id) && !p.deleted
+        );
+
+        if (!p) {
+          closeModal();
+          notify('El pastel ya no está disponible.');
+          return;
+        }
+
+        try {
+          const respuesta = await fetch(`/api/productos/${p.id}`, {
+            method: 'DELETE'
+          });
+
+          const resultado = await respuesta.json();
+
+          if (!respuesta.ok) {
+            throw new Error(
+              resultado.error || 'No se pudo eliminar el pastel.'
+            );
+          }
+
+          // Ocultar el pastel, conservando sus datos históricos
+          p.active = false;
+          p.deleted = true;
+
+          if (Number(draft.productId) === p.id) {
+            draft.productId = data.products.find(
+              item => item.active && !item.deleted
+            )?.id ?? null;
+
+            step = 1;
+          }
+
+          try {
+            localStorage.setItem(KEY, JSON.stringify(data));
+          } catch (error) {
+            console.warn('No se pudo guardar la copia local:', error);
+          }
+
+          closeModal();
+          render();
+
+          notify('Pastel eliminado correctamente del catálogo en MySQL.');
+
+        } catch (error) {
+          console.error('Error al eliminar pastel:', error);
+          notify(error.message || 'No fue posible eliminar el pastel.');
+        }
       }
+
       // HU09: edicion integral de un pastel existente sin modificar su identificador.
       function editProductModal(id) {
         if (!adminLogged()) { notify('Debes iniciar sesión como administradora.'); return; }
@@ -2224,15 +2730,20 @@
         button.textContent = file ? 'Procesando fotografía…' : 'Guardando cambios…';
         try {
 
-          const image = file ? await photoAsDataUrl(file) : p.image;
+          let image = p.image;
 
           // Guardar el precio en MySQL
-          const respuesta = await fetch(`/api/productos/${p.id}/precio`, {
+
+          // Guardar nombre, descripción, categoría y precio en MySQL
+          const respuesta = await fetch(`/api/productos/${p.id}`, {
             method: 'PUT',
             headers: {
               'Content-Type': 'application/json'
             },
             body: JSON.stringify({
+              nombre: name,
+              categoria: category,
+              descripcion: description,
               precio_base: base
             })
           });
@@ -2241,11 +2752,42 @@
 
           if (!respuesta.ok) {
             throw new Error(
-              resultado.error || 'No se pudo actualizar el precio en MySQL.'
+              resultado.error || 'No se pudieron guardar los cambios.'
             );
           }
 
-          console.log('Precio guardado en MySQL:', resultado);
+          console.log('Pastel actualizado en MySQL:', resultado);
+
+
+          // Actualizar la fotografía en MySQL si se seleccionó otra
+          if (file) {
+            const datosFoto = new FormData();
+            datosFoto.append('imagen', file);
+
+            const respuestaFoto = await fetch(
+              `/api/productos/${p.id}/imagen`,
+              {
+                method: 'PUT',
+                body: datosFoto
+              }
+            );
+
+            const resultadoFoto = await respuestaFoto.json();
+
+            if (!respuestaFoto.ok) {
+              throw new Error(
+                resultadoFoto.error ||
+                'No se pudo actualizar la fotografía.'
+              );
+            }
+
+            image = resultadoFoto.imagen;
+
+            console.log(
+              'Fotografía actualizada en MySQL:',
+              resultadoFoto
+            );
+          }
 
 
           //////////////////////////////////////////////
@@ -2269,15 +2811,213 @@
         }
       }
 
-      function submitOrder() {
-        if (step !== 3) { step++; render(); return }
-        if (!data.products.some(p => p.id === Number(draft.productId) && p.active && !p.deleted)) { notify('Elige un pastel disponible antes de continuar.'); return }
-        if (!draft.name.trim() || !/^\d{10}$/.test(draft.phone.replace(/\s/g, '')) || !draft.date) { notify('Ingresa nombre, WhatsApp de 10 dígitos y fecha.'); return }
-        if (draft.date < isoDate(2)) { notify('Selecciona una fecha con al menos dos días de anticipación.'); return }
-        if (data.blockedDates.includes(draft.date)) { notify('Esa fecha no está disponible. Selecciona otra.'); return }
-        const id = `PA-${data.nextId++}`;
-        data.orders.push({ ...draft, id, name: draft.name.trim(), phone: draft.phone, estimate: estimate(), quote: null, quoteAccepted: false, status: 'Solicitud recibida', created: isoDate() }); save(); draft = draftDefault(); step = 1; trackId = id; navigate('seguimiento'); notify(`Solicitud ${id} registrada correctamente.`);
+
+      let enviandoPedido = false;
+
+      async function submitOrder() {
+
+        // Avanzar entre los pasos del formulario
+        if (step !== 3) {
+          step++;
+          render();
+          return;
+        }
+
+        // Evitar pedidos duplicados por varios clics
+        if (enviandoPedido) return;
+
+        // Verificar que el pastel esté disponible
+        if (!data.products.some(p =>
+          p.id === Number(draft.productId) &&
+          p.active && !p.deleted
+        )) {
+          notify('Elige un pastel disponible antes de continuar.');
+          return;
+        }
+
+        const telefono = draft.phone.replace(/\s/g, '');
+
+        // Validar los datos del cliente
+        if (
+          !draft.name.trim() ||
+          !/^\d{10}$/.test(telefono) ||
+          !draft.date
+        ) {
+          notify('Ingresa nombre, WhatsApp de 10 dígitos y fecha.');
+          return;
+        }
+
+        // Validar la fecha de entrega
+        if (draft.date < isoDate(2)) {
+          notify('Selecciona una fecha con al menos dos días de anticipación.');
+          return;
+        }
+
+        if (data.blockedDates.includes(draft.date)) {
+          notify('Esa fecha no está disponible. Selecciona otra.');
+          return;
+        }
+
+        enviandoPedido = true;
+
+        try {
+
+          // Conservar los datos antes de reiniciar el formulario
+          const solicitud = { ...draft };
+
+          // Enviar la solicitud al servidor Node.js
+          const respuesta = await fetch('/api/pedidos', {
+            method: 'POST',
+            headers: {
+              'Content-Type': 'application/json'
+            },
+            body: JSON.stringify({
+              nombre: solicitud.name.trim(),
+              telefono: telefono,
+              producto_id: solicitud.productId,
+              tamano: solicitud.size,
+              sabor: solicitud.flavor,
+              relleno: solicitud.filling,
+              decoracion: solicitud.decor,
+              mensaje: solicitud.message,
+              notas: solicitud.notes,
+              fecha_entrega: solicitud.date
+            })
+          });
+
+          const resultado = await respuesta.json();
+
+          if (!respuesta.ok) {
+            throw new Error(
+              resultado.error || 'No se pudo registrar el pedido.'
+            );
+          }
+
+          // Utilizar el folio generado por MySQL
+          const id = resultado.folio;
+
+          // Actualizar el pedido en la página
+          data.orders.push({
+            ...solicitud,
+            id: id,
+            name: solicitud.name.trim(),
+            phone: telefono,
+            estimate: Number(resultado.precio_estimado),
+            quote: null,
+            quoteAccepted: false,
+            status: resultado.estado,
+            created: isoDate()
+          });
+
+          // Conservar una copia local para el prototipo
+          save();
+
+          // Reiniciar el formulario
+          draft = draftDefault();
+          step = 1;
+
+          // Mostrar el seguimiento del pedido
+          trackId = id;
+          navigate('seguimiento');
+
+          notify(`Pedido ${id} registrado correctamente en MySQL.`);
+
+        } catch (error) {
+
+          console.error('Error al registrar pedido:', error);
+
+          notify(
+            error.message || 'No fue posible registrar el pedido.'
+          );
+
+        } finally {
+
+          enviandoPedido = false;
+
+        }
       }
+
+
+      // Cambiar el estado de un pedido en MySQL
+      async function cambiarEstadoPedidoMySQL(folio, accion) {
+
+        const respuesta = await fetch(
+          `/api/admin/pedidos/${encodeURIComponent(folio)}/estado`,
+          {
+            method: 'PUT',
+            headers: {
+              'Content-Type': 'application/json'
+            },
+            body: JSON.stringify({
+              accion: accion
+            })
+          }
+        );
+
+        const resultado = await respuesta.json();
+
+        if (!respuesta.ok) {
+          throw new Error(
+            resultado.error || 'No se pudo cambiar el estado.'
+          );
+        }
+
+        // Actualizar el pedido que aparece en pantalla
+        const pedido = data.orders.find(p => p.id === folio);
+
+        if (pedido) {
+          pedido.status = resultado.estado;
+        }
+
+        // Volver a consultar los pedidos desde MySQL
+        await cargarPedidosAdminDesdeMySQL();
+
+        render();
+
+        notify(
+          `${folio}: estado actualizado a ${resultado.estado}.`
+        );
+      }
+
+
+      // Consultar las fechas bloqueadas desde MySQL
+      async function cargarFechasBloqueadasDesdeMySQL() {
+
+        try {
+          const respuesta = await fetch('/api/fechas-bloqueadas', {
+            cache: 'no-store'
+          });
+
+          const resultado = await respuesta.json();
+
+          if (!respuesta.ok) {
+            throw new Error(
+              resultado.error || 'No se pudieron consultar las fechas.'
+            );
+          }
+
+          if (!Array.isArray(resultado.fechas)) {
+            throw new Error('Respuesta de fechas inválida.');
+          }
+
+          // MySQL será la fuente principal de las fechas
+          data.blockedDates = resultado.fechas;
+
+          // Actualizar la copia local que usa el prototipo
+          save();
+
+          // Actualizar la pantalla
+          if (route === 'admin' || route === 'pedido') {
+            render();
+          }
+
+        } catch (error) {
+          console.error('Error al consultar fechas:', error);
+          notify('No se pudieron cargar las fechas de MySQL.');
+        }
+      }
+
+
       document.addEventListener('click', async event => {
         const nav = event.target.closest('[data-route]'); if (nav) { event.preventDefault(); navigate(nav.dataset.route); return }
         const t = event.target.closest('[data-action]'); if (!t) return; event.preventDefault(); const a = t.dataset.action, id = t.dataset.id;
@@ -2293,10 +3033,186 @@
           case 'prevStep': step = Math.max(1, step - 1); render(); break;
           case 'nextStep': step = Math.min(3, step + 1); render(); break;
           case 'submitOrder': submitOrder(); break;
-          case 'acceptQuote': {
-            const o = data.orders.find(o => o.id === id); if (o && o.quote != null && !o.quoteAccepted) { o.quoteAccepted = true; o.status = 'Confirmado'; save(); render(); notify('Cotización aceptada. Pedido confirmado en el prototipo.') } break;
+
+
+          case 'pagoSimulado': {
+
+            const pedido = pedidoConsultadoSQL;
+
+            // Comprobar que el cliente consultó su pedido
+            if (!pedido || pedido.id !== id) {
+              notify('Primero consulta tu pedido.');
+              break;
+            }
+
+            // Comprobar que la cotización está aceptada
+            if (!pedido.quoteAccepted) {
+              notify('Primero debes aceptar la cotización.');
+              break;
+            }
+
+            if (!telefonoConsulta) {
+              notify('Consulta tu pedido con el teléfono registrado.');
+              break;
+            }
+
+            const metodo = document.getElementById('metodoPagoDemo')?.value;
+
+            if (!['tarjeta_simulada', 'transferencia_simulada'].includes(metodo)) {
+              notify('Selecciona un método de pago.');
+              break;
+            }
+
+            const confirmar = window.confirm(
+              `¿Registrar un pago SIMULADO de ${money(pedido.quote)}?\n\n` +
+              'No se realizará ningún cobro real.'
+            );
+
+            if (!confirmar) break;
+
+            t.disabled = true;
+            t.textContent = 'Registrando pago…';
+
+            try {
+
+              const respuesta = await fetch(
+                '/api/pedidos/pago-simulado',
+                {
+                  method: 'POST',
+                  headers: {
+                    'Content-Type': 'application/json'
+                  },
+                  body: JSON.stringify({
+                    folio: pedido.id,
+                    telefono: telefonoConsulta,
+                    metodo: metodo
+                  })
+                }
+              );
+
+              const resultado = await respuesta.json();
+
+              if (!respuesta.ok) {
+                throw new Error(
+                  resultado.error || 'No se pudo registrar el pago.'
+                );
+              }
+
+              pagoSimuladoResultado = {
+                folio: resultado.folio,
+                referencia: resultado.referencia,
+                monto: resultado.monto
+              };
+
+              render();
+
+              notify('¡Pago simulado registrado correctamente en MySQL!');
+
+            } catch (error) {
+
+              console.error('Error en pago simulado:', error);
+              notify(error.message);
+
+              t.disabled = false;
+              t.textContent = 'Realizar pago simulado →';
+
+            }
+
+            break;
           }
-          case 'adminTab': adminTab = t.dataset.tab; render(); break;
+
+
+          case 'acceptQuote': {
+
+            // Obtener el pedido consultado desde MySQL
+            const o = pedidoConsultadoSQL;
+
+            if (
+              !o ||
+              o.id !== id ||
+              o.quote == null ||
+              o.quoteAccepted
+            ) {
+              notify('Consulta primero tu pedido y su cotización.');
+              break;
+            }
+
+            if (!telefonoConsulta) {
+              notify('Ingresa el teléfono del pedido.');
+              break;
+            }
+
+            t.disabled = true;
+            t.textContent = 'Confirmando cotización…';
+
+            try {
+
+              const respuesta = await fetch(
+                '/api/pedidos/aceptar-cotizacion',
+                {
+                  method: 'POST',
+                  headers: {
+                    'Content-Type': 'application/json'
+                  },
+                  body: JSON.stringify({
+                    folio: o.id,
+                    telefono: telefonoConsulta
+                  })
+                }
+              );
+
+              const resultado = await respuesta.json();
+
+              if (!respuesta.ok) {
+                throw new Error(
+                  resultado.error ||
+                  'No se pudo aceptar la cotización.'
+                );
+              }
+
+              // Actualizar el pedido consultado
+              o.quoteAccepted = true;
+              o.status = resultado.estado;
+
+              // Actualizar también la copia local si existe
+              const pedidoLocal = data.orders.find(
+                pedido => pedido.id === o.id
+              );
+
+              if (pedidoLocal) {
+                pedidoLocal.quote = o.quote;
+                pedidoLocal.quoteAccepted = true;
+                pedidoLocal.status = resultado.estado;
+                save();
+              }
+
+              render();
+
+              notify('¡Cotización aceptada! Tu pedido está confirmado.');
+
+            } catch (error) {
+
+              console.error('Error al aceptar cotización:', error);
+              notify(error.message);
+
+            } finally {
+
+              t.disabled = false;
+              t.textContent = 'Aceptar cotización ✓';
+
+            }
+
+            break;
+          }
+
+          case 'adminTab': {
+            adminTab = t.dataset.tab;
+            render();
+
+            await cargarPedidosAdminDesdeMySQL();
+
+            break;
+          }
 
           case 'adminLogout': {
             try {
@@ -2320,31 +3236,151 @@
             break;
           }
 
-          case 'toggleProduct': { if (!adminLogged()) break; const p = data.products.find(p => p.id === Number(id) && !p.deleted); if (!p) break; p.active = !p.active; save(); render(); notify(p.active ? 'Producto disponible en catálogo.' : 'Producto oculto del catálogo.'); break }
+
+          case 'toggleProduct': {
+            if (!adminLogged()) break;
+
+            const p = data.products.find(
+              p => p.id === Number(id) && !p.deleted
+            );
+
+            if (!p) break;
+
+            const nuevoEstado = !p.active;
+
+            try {
+              const respuesta = await fetch(
+                `/api/productos/${p.id}/activo`,
+                {
+                  method: 'PUT',
+                  headers: {
+                    'Content-Type': 'application/json'
+                  },
+                  body: JSON.stringify({
+                    activo: nuevoEstado
+                  })
+                }
+              );
+
+              const resultado = await respuesta.json();
+
+              if (!respuesta.ok) {
+                throw new Error(
+                  resultado.error || 'No se pudo actualizar el pastel.'
+                );
+              }
+
+              p.active = resultado.activo;
+              save();
+              render();
+
+              notify(
+                p.active
+                  ? 'Pastel activado en MySQL.'
+                  : 'Pastel desactivado en MySQL.'
+              );
+
+            } catch (error) {
+              notify(error.message);
+            }
+
+            break;
+          }
+
           case 'newProduct': newProductModal(); break;
           case 'deleteProduct': deleteProductModal(id); break;
           case 'confirmDeleteProduct': deleteProduct(id); break;
           case 'editProduct': editProductModal(id); break;
           case 'editQuote': quoteModal(id); break;
+
           case 'advanceOrder': {
-            const o = data.orders.find(o => o.id === id); if (o && o.quoteAccepted) { const i = stageIndex(o); if (i < stageList.length - 1) { o.status = stageList[i + 1]; save(); render(); notify(`${id}: estado actualizado a ${o.status}`) } } break;
-          }
-          case 'previousOrderStage': {
-            // Solo la administradora puede corregir etapas posteriores a la confirmación.
+
             if (!adminLogged()) break;
-            const o = data.orders.find(o => o.id === id);
+
+            const o = data.orders.find(
+              pedido => pedido.id === id
+            );
+
             if (!o || !o.quoteAccepted) break;
-            const i = stageList.indexOf(o.status);
-            if (i <= 1) break; // No regresar a solicitud recibida tras aceptar la cotización.
-            if (!window.confirm(`¿Regresar el pedido ${id} de "${o.status}" a "${stageList[i - 1]}"?`)) break;
-            o.status = stageList[i - 1];
-            save();
-            render();
-            notify(`${id}: estado corregido a ${o.status}.`);
+
+            try {
+              await cambiarEstadoPedidoMySQL(id, 'avanzar');
+
+            } catch (error) {
+              console.error('Error al avanzar pedido:', error);
+              notify(error.message);
+            }
+
             break;
           }
+
+
+          case 'previousOrderStage': {
+
+            if (!adminLogged()) break;
+
+            const o = data.orders.find(
+              pedido => pedido.id === id
+            );
+
+            if (!o || !o.quoteAccepted) break;
+
+            const posicion = stageList.indexOf(o.status);
+
+            if (posicion <= 1) break;
+
+            const confirmar = window.confirm(
+              `¿Regresar el pedido ${id} de "${o.status}" a "${stageList[posicion - 1]}"?`
+            );
+
+            if (!confirmar) break;
+
+            try {
+              await cambiarEstadoPedidoMySQL(id, 'retroceder');
+
+            } catch (error) {
+              console.error('Error al retroceder pedido:', error);
+              notify(error.message);
+            }
+
+            break;
+          }
+
           case 'viewOrder': detailModal(id); break;
-          case 'removeBlocked': data.blockedDates = data.blockedDates.filter(d => d !== t.dataset.date); save(); render(); notify('Fecha nuevamente disponible.'); break;
+
+          case 'removeBlocked': {
+
+            const fecha = t.dataset.date;
+
+            try {
+              const respuesta = await fetch(
+                `/api/admin/fechas-bloqueadas/${encodeURIComponent(fecha)}`,
+                {
+                  method: 'DELETE'
+                }
+              );
+
+              const resultado = await respuesta.json();
+
+              if (!respuesta.ok) {
+                throw new Error(
+                  resultado.error || 'No se pudo desbloquear la fecha.'
+                );
+              }
+
+              await cargarFechasBloqueadasDesdeMySQL();
+
+              notify('Fecha desbloqueada correctamente en MySQL.');
+
+            } catch (error) {
+              console.error('Error al desbloquear:', error);
+              notify(error.message);
+            }
+
+            break;
+          }
+
+          data.blockedDates = data.blockedDates.filter(d => d !== t.dataset.date); save(); render(); notify('Fecha nuevamente disponible.'); break;
           case 'closeModal': closeModal(); break;
           case 'resetDemo': if (window.confirm('¿Reiniciar todos los datos de ejemplo?')) { data = newDemo(); save(); render(); notify('Datos de demostración restaurados.') } break;
         }
@@ -2364,7 +3400,76 @@
         event.preventDefault();
         if (f.id === 'newProductForm') { createProduct(f); return; }
         if (f.id === 'editProductForm') { updateProduct(f); return; }
-        if (f.id === 'trackForm') { trackId = document.getElementById('trackInput').value.trim().toUpperCase(); render(); return }
+
+        if (f.id === 'trackForm') {
+
+          trackId = document.getElementById('trackInput')
+            .value.trim().toUpperCase();
+
+          telefonoConsulta = document.getElementById('trackPhone')
+            .value.replace(/\s/g, '');
+
+          pedidoConsultadoSQL = null;
+          errorConsultaPedido = '';
+
+          if (!/^\d{10}$/.test(telefonoConsulta)) {
+            errorConsultaPedido = 'Ingresa un teléfono de 10 dígitos.';
+            render();
+            return;
+          }
+
+          const boton = f.querySelector('button[type="submit"]');
+          boton.disabled = true;
+          boton.textContent = 'Buscando en MySQL…';
+
+          try {
+
+            const respuesta = await fetch('/api/pedidos/consultar', {
+              method: 'POST',
+              headers: {
+                'Content-Type': 'application/json'
+              },
+              body: JSON.stringify({
+                folio: trackId,
+                telefono: telefonoConsulta
+              })
+            });
+
+            const resultado = await respuesta.json();
+
+            if (!respuesta.ok) {
+              throw new Error(
+                resultado.error || 'No se pudo consultar el pedido.'
+              );
+            }
+
+            pedidoConsultadoSQL = resultado.pedido;
+            try {
+              await consultarPagoSimuladoMySQL(
+                trackId,
+                telefonoConsulta
+              );
+            } catch (error) {
+              console.error('No se pudo consultar el pago:', error);
+              pagoSimuladoResultado = null;
+            }
+
+            notify('Pedido encontrado en MySQL.');
+
+          } catch (error) {
+
+            errorConsultaPedido = error.message;
+            notify(error.message);
+
+          } finally {
+
+            render();
+
+          }
+
+          return;
+        }
+
         if (f.id === 'loginForm') {
           const correo = document.getElementById('loginEmail').value.trim();
           const contrasena = document.getElementById('loginPassword').value;
@@ -2388,7 +3493,11 @@
 
             sessionStorage.setItem('miga_miel_admin', 'yes');
             adminTab = 'resumen';
+
+            await cargarPedidosAdminDesdeMySQL();
+
             render();
+
             notify('Bienvenida al panel de administración.');
 
           } catch (error) {
@@ -2398,16 +3507,126 @@
 
           return;
         }
+
         if (f.id === 'quoteForm') {
-          const amount = Number(document.getElementById('quoteAmount').value), o = data.orders.find(o => o.id === f.dataset.id);
-          if (!o || !Number.isInteger(amount) || amount < 1 || amount > 1000000) return;
-          o.quote = amount; o.quoteAccepted = false; o.status = 'Cotización enviada'; save(); closeModal(); render(); notify(`Cotización de ${money(amount)} enviada a ${o.id}.`); return;
+
+          const amount = Number(
+            document.getElementById('quoteAmount').value
+          );
+
+          const o = data.orders.find(
+            pedido => pedido.id === f.dataset.id
+          );
+
+          if (
+            !o ||
+            !Number.isInteger(amount) ||
+            amount < 1 ||
+            amount > 1000000
+          ) {
+            notify('Revisa el monto de la cotización.');
+            return;
+          }
+
+          const boton = f.querySelector('button[type="submit"]');
+          boton.disabled = true;
+          boton.textContent = 'Guardando en MySQL…';
+
+          try {
+            const respuesta = await fetch(
+              `/api/admin/pedidos/${encodeURIComponent(o.id)}/cotizacion`,
+              {
+                method: 'POST',
+                headers: {
+                  'Content-Type': 'application/json'
+                },
+                body: JSON.stringify({
+                  monto: amount
+                })
+              }
+            );
+
+            const resultado = await respuesta.json();
+
+            if (!respuesta.ok) {
+              throw new Error(
+                resultado.error || 'No se pudo guardar la cotización.'
+              );
+            }
+
+            // Actualizar los datos que muestra la página
+            o.quote = Number(resultado.monto);
+            o.quoteAccepted = false;
+            o.status = resultado.estado;
+
+            save();
+            closeModal();
+            render();
+
+            notify(
+              `Cotización de ${money(amount)} guardada en MySQL.`
+            );
+
+          } catch (error) {
+            console.error('Error al cotizar:', error);
+            notify(error.message);
+
+          } finally {
+            boton.disabled = false;
+            boton.textContent = 'Enviar cotización →';
+          }
+
+          return;
         }
+
+
         if (f.id === 'blockedDateForm') {
-          const d = document.getElementById('blockedDate').value;
-          if (!d || d < isoDate(2)) { notify('Selecciona una fecha futura válida.'); return }
-          if (!data.blockedDates.includes(d)) data.blockedDates.push(d); save(); render(); notify('Fecha bloqueada para nuevas solicitudes.'); return;
+
+          const fecha = document.getElementById('blockedDate').value;
+
+          if (!fecha || fecha < isoDate(2)) {
+            notify('Selecciona una fecha futura válida.');
+            return;
+          }
+
+          const boton = f.querySelector('button[type="submit"]');
+          boton.disabled = true;
+
+          try {
+            const respuesta = await fetch(
+              '/api/admin/fechas-bloqueadas',
+              {
+                method: 'POST',
+                headers: {
+                  'Content-Type': 'application/json'
+                },
+                body: JSON.stringify({ fecha })
+              }
+            );
+
+            const resultado = await respuesta.json();
+
+            if (!respuesta.ok) {
+              throw new Error(
+                resultado.error || 'No se pudo bloquear la fecha.'
+              );
+            }
+
+            await cargarFechasBloqueadasDesdeMySQL();
+
+            notify('Fecha bloqueada correctamente en MySQL.');
+
+          } catch (error) {
+            console.error('Error al bloquear:', error);
+            notify(error.message);
+
+          } finally {
+            boton.disabled = false;
+          }
+
+          return;
         }
+
       });
       dialog.addEventListener('click', e => { if (e.target === dialog) closeModal() });
 
@@ -2437,7 +3656,7 @@
             base: Number(p.precio_base),
             image: p.imagen,
             active: Boolean(p.activo),
-            deleted: false
+            deleted: Boolean(p.eliminado)
           }));
 
           // Actualizar los productos en memoria,
@@ -2468,6 +3687,7 @@
       save();
       render();
       cargarProductosDesdeMySQL();
+      cargarFechasBloqueadasDesdeMySQL();
     })();
 
   </script>

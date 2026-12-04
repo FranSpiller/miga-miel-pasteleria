@@ -2,122 +2,165 @@
 
 **Proyecto académico de Desarrollo de Software**  
 **Desarrollador:** Francisco Javier Bracamontes Avendaño  
-**Tipo de producto:** prototipo web interactivo de alta fidelidad  
 **Repositorio:** https://github.com/FranSpiller/miga-miel-pasteleria
 
-## Descripción del proyecto
+## Descripción
 
-Miga & Miel es un prototipo de sistema web para una pastelería artesanal que elabora pasteles por encargo. Permite que los clientes consulten productos, personalicen una solicitud y consulten el estado de sus encargos. La propietaria cuenta con un panel administrativo para gestionar catálogo, disponibilidad, solicitudes, cotizaciones y pedidos.
+Miga & Miel es una aplicación web académica para administrar pedidos de pasteles personalizados. Incluye un catálogo, un formulario de pedidos, seguimiento por folio y teléfono, y un panel de administración. La versión actual integra un servidor Node.js con Express y una base de datos MySQL.
 
-**Objetivo:** facilitar el registro y la organización de pedidos personalizados, así como la comunicación del avance del pedido dentro de una demostración académica.
+## Tecnologías
 
-## Tecnologías y almacenamiento
+- **Frontend:** HTML5, CSS3 y JavaScript.
+- **Backend:** Node.js, Express y API HTTP/REST.
+- **Base de datos:** MySQL, con acceso mediante `mysql2`.
+- **Autenticación administrativa:** sesiones de Express y contraseñas cifradas con `bcryptjs`.
+- **Archivos:** carga de fotografías de productos con `multer`.
+- **Control de versiones:** Git y GitHub.
 
-- **HTML5:** estructura y formularios de la aplicación.
-- **CSS3:** diseño adaptable y presentación visual.
-- **JavaScript:** navegación, validaciones y acciones de clientes y administradora.
-- **`localStorage`:** persistencia local de productos, modificaciones, fechas y pedidos de demostración.
-- **`sessionStorage`:** control de la sesión administrativa de demostración.
-- **GitHub:** control de versiones, documentación e incidencias.
+Algunas funciones del prototipo conservan datos temporales en el navegador, pero los productos, pedidos, cotizaciones, fechas bloqueadas y pagos simulados se integraron con MySQL.
 
-La aplicación **no dispone de backend ni base de datos central**. El almacenamiento está asociado al navegador y al origen desde el que se abre la aplicación; no sincroniza datos entre diferentes dispositivos o usuarios.
+## Funcionalidades
 
-## Funcionalidades disponibles
+### Cliente
 
-### Área del cliente
+- Consultar los pasteles, precios de referencia y detalles.
+- Personalizar tamaño, sabor, relleno, decoración y mensaje.
+- Elegir una fecha de recolección disponible y enviar una solicitud.
+- Recibir un folio para consultar el pedido con el teléfono registrado.
+- Consultar y aceptar una cotización.
+- Consultar el avance del pedido.
+- Registrar un **pago simulado** después de aceptar la cotización. No se procesan cobros reales.
 
-- Consultar un catálogo de seis pasteles iniciales con fotografías y precios de referencia.
-- Filtrar productos y consultar su descripción y detalles.
-- Personalizar un pastel (tamaño, sabor, relleno, decoración y mensaje).
-- Consultar fechas y solicitar un pastel por encargo.
-- Revisar y aceptar una cotización de demostración.
-- Consultar el estado de un pedido con su folio y teléfono.
+### Administración
 
-### Área de administración
+- Iniciar y cerrar sesión.
+- Agregar, editar, activar, desactivar y retirar pasteles del catálogo.
+- Gestionar fotografías de los productos.
+- Consultar solicitudes y enviar cotizaciones.
+- Avanzar o retroceder el estado de los pedidos, con historial de cambios.
+- Bloquear y desbloquear fechas para recibir nuevos pedidos.
 
-- Iniciar y cerrar sesión de **demostración**.
-- **Agregar pasteles** con nombre, descripción, categoría, precio y fotografía.
-- **Editar pasteles** existentes, incluida su fotografía (opcional al editar).
-- Cambiar la disponibilidad de un pastel mediante **activar/desactivar**.
-- **Eliminar pasteles del catálogo** mediante confirmación. Si un pastel tiene pedidos anteriores, sus datos se conservan internamente para consultar dichos pedidos.
-- Bloquear y habilitar fechas, revisar solicitudes, elaborar cotizaciones y avanzar el estado de pedidos.
-
-### Mejoras pendientes
-
-- **HU12:** permitir retroceder/corregir la etapa de un pedido si la administradora lo avanzó por error. Propuesta para el Sprint 3, aún no implementada.
-- Estudiar una base de datos compartida y autenticación segura para una eventual versión de uso real. **No forman parte de la implementación actual.**
-
-## Estructura del repositorio
+## Organización principal
 
 ```text
 miga-miel-pasteleria/
-├── index.html                 # Aplicación web
-├── img/                       # Fotografías utilizadas en el catálogo inicial
-├── documentacion/             # Release Planning, pruebas y seguimiento
-├── apuntes/                   # Apuntes auxiliares del curso
-├── README.md                  # Este archivo
-└── .gitignore                 # Exclusiones de control de versiones
+├── index.html                  # Interfaz del cliente y panel administrativo
+├── backend/
+│   ├── server.js              # Servidor y rutas de la API
+│   ├── db.js                  # Conexión con MySQL
+│   ├── auth.js                # Inicio y cierre de sesión
+│   ├── crear-admin.js         # Alta inicial de una cuenta administrativa
+│   ├── package.json          # Dependencias y comando de inicio
+│   └── package-lock.json
+├── img/                        # Fotografías de los productos
+├── miga_miel_estructura.sql    # Estructura de la base de datos (sin registros)
+├── README.md
+└── .gitignore
 ```
 
-Los documentos relevantes se encuentran en `documentacion/`, entre ellos:
+Pueden existir carpetas adicionales de documentación y seguimiento del curso.
 
-- [Release Planning de 3 sprints](documentacion/ReleasePlanning_3Sprints.docx)
-- [Seguimiento del proyecto](documentacion/SEGUIMIENTO_Miga_y_Miel.md)
-- [Excel con Kanban, Niko-niko y Burndown](documentacion/Miga_y_Miel_Seguimiento_Nuevo_Enlace.xlsx)
+## Instalación y ejecución local
 
-> Si algún documento se guarda con otro nombre, actualizar su enlace en este README.
+### Requisitos
 
-## Cómo ejecutar el prototipo
+- Node.js y npm.
+- MySQL Server 8 o compatible y MySQL Workbench (recomendado).
+- Un navegador web moderno.
 
-1. Descargar el repositorio completo como ZIP desde GitHub y extraerlo, o clonarlo con Git.
-2. Abrir la carpeta `miga-miel-pasteleria` en **Visual Studio Code**.
-3. Abrir `index.html` usando **Live Server** (recomendado) o directamente en un navegador moderno.
-4. Mantener la carpeta `img/` junto al archivo `index.html` para que carguen las seis fotografías.
-5. Probar las funciones de cliente y entrar al apartado **Administración** para gestionar el catálogo.
+### 1. Obtener el código
 
-**Acceso de demostración:**
+Clonar este repositorio o descargarlo como ZIP y extraerlo.
 
-- Correo: `admin@migamiel.demo`
-- Contraseña: `demo123`
+### 2. Crear la base de datos
 
-Estas credenciales están incorporadas al prototipo únicamente para pruebas; **no protegen información real**.
+En MySQL Workbench, ejecutar:
 
-### Recomendaciones durante las pruebas
+```sql
+CREATE DATABASE IF NOT EXISTS miga_miel
+CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci;
+```
 
-- Utilizar nombres, teléfonos y encargos **ficticios**.
-- Evitar cambiar de dirección u origen del servidor durante una prueba, porque el navegador puede mostrar distintos datos de `localStorage`.
-- No borrar los datos del sitio ni utilizar **«Reiniciar demostración»** si se desean conservar las modificaciones locales.
-- Los pasteles agregados mediante el panel se guardan en el navegador; **no se publican automáticamente en GitHub ni quedan disponibles en otro equipo**.
-- Si la imagen de un pastel no aparece, verificar que coincidan exactamente la ruta y el nombre del archivo dentro de `img/`.
+Después, importar `miga_miel_estructura.sql` en la base `miga_miel` desde **Server > Data Import**, o ejecutar el script en Workbench. El archivo incluye solamente la estructura: **no contiene clientes, pedidos ni cuentas precreadas**.
+
+**Precaución:** si el archivo incluye `DROP TABLE`, ejecutarlo sobre una base con datos podría eliminarlos. Usar una base de datos nueva para la instalación.
+
+### 3. Configurar la conexión
+
+Dentro de la carpeta `backend`, crear un archivo local llamado `.env` con los valores de su instalación:
+
+```dotenv
+DB_HOST=127.0.0.1
+DB_PORT=3306
+DB_USER=root
+DB_PASSWORD=CONTRASENA_LOCAL_DE_MYSQL
+DB_NAME=miga_miel
+SESSION_SECRET=CAMBIAR_POR_UNA_CADENA_LARGA_Y_ALEATORIA
+PORT=3000
+```
+
+Reemplazar `DB_PASSWORD` y `SESSION_SECRET` por valores propios. **Nunca publicar el archivo `.env` en GitHub.**
+
+### 4. Instalar dependencias y crear la cuenta administrativa
+
+Abrir una terminal dentro de `backend` y ejecutar:
+
+```powershell
+npm install
+node crear-admin.js
+```
+
+El script crea el administrador `admin@migamiel.demo` si no existe y muestra una **contraseña provisional aleatoria** una sola vez. Guardarla de manera privada. No existe una contraseña fija `demo123` en esta versión del backend.
+
+### 5. Iniciar la aplicación
+
+Desde la carpeta `backend`:
+
+```powershell
+npm start
+```
+
+Abrir **http://localhost:3000** en el navegador. Para utilizar las funciones conectadas a MySQL, **no abrir `index.html` mediante `file://` ni Live Server**.
+
+## Ejemplo de demostración
+
+1. Entrar al catálogo y elegir un pastel.
+2. Personalizarlo y enviar una solicitud válida.
+3. Copiar el folio generado.
+4. Entrar como administrador y preparar una cotización.
+5. En **Mi pedido**, buscar con folio y teléfono, y aceptar la cotización.
+6. Desde administración, avanzar el estado del pedido.
+7. Registrar un pago de demostración, sin usar datos bancarios reales.
+8. Verificar los cambios en MySQL Workbench.
 
 ## Historias de usuario y planificación
 
-El backlog del proyecto contiene **12 historias de usuario y 45 puntos de historia**, organizados en **3 sprints**:
+El prototipo se planificó en **12 historias de usuario, 45 puntos y 3 sprints**:
 
-| Sprint | Fechas previstas | Historias | Puntos |
-|---|---|---|---:|
-| Sprint 1 | 26 oct. – 6 nov. de 2026 | HU08, HU09, HU01 | 11 |
-| Sprint 2 | 9 – 20 nov. de 2026 | HU03, HU10, HU04, HU05 | 16 |
-| Sprint 3 | 23 nov. – 4 dic. de 2026 | HU11, HU02, HU06, HU12, HU07 | 18 |
-| **Total** | **6 semanas (provisional)** | **12 historias** | **45** |
+| Sprint | Fechas planificadas | Historias | Puntos |
+| --- | --- | --- | ---: |
+| 1 | 26 octubre – 6 noviembre 2026 | HU08, HU09, HU01 | 11 |
+| 2 | 9 – 20 noviembre 2026 | HU03, HU10, HU04, HU05 | 16 |
+| 3 | 23 noviembre – 4 diciembre 2026 | HU11, HU02, HU06, HU12, HU07 | 18 |
+| **Total** | | **12** | **45** |
 
-**Estado registrado del prototipo (9 de noviembre de 2026):** las 12 historias figuran en *Terminado* en Trello; el Excel registra 45/45 puntos del **alcance funcional del prototipo**. Esto **no equivale** a haber completado las entregas, las pruebas formales de todos los sprints ni una aplicación lista para producción.
+Las 12 historias se registraron como terminadas **en el alcance del prototipo**. Esto no significa que se hayan aprobado formalmente todas las pruebas de los sprints ni que el sistema esté listo para producción.
 
-## Pruebas y seguimiento
+## Seguimiento y evidencias
 
-Las herramientas de seguimiento utilizadas son:
+- Tablero Kanban en Trello.
+- Registro Niko-Niko y gráficas Burndown en Excel.
+- Repositorio GitHub con commits y archivos del proyecto.
+- Pruebas de registro y consulta de pedidos, cotizaciones, cambios de estado, fechas bloqueadas y pagos simulados realizadas en el entorno local.
 
-- **Kanban:** tablero de Trello *Miga & Miel – Proyecto de Software*.
-- **Niko-niko:** registro de actividades y ánimo en el Excel.
-- **Burndown:** gráfica ideal y real de puntos pendientes del prototipo, en el mismo Excel.
-- **GitHub:** commits, documentación y seguimiento de incidencias.
+Las pruebas pendientes o la aceptación formal deben documentarse por separado; no se consideran realizadas solamente por existir el código.
 
-Para el **Sprint 1** se preparó el documento de diseño de pruebas para HU08, HU09 y HU01. El registro de ejecución está abierto en [GitHub Issues, incidencia #1](https://github.com/FranSpiller/miga-miel-pasteleria/issues/1); los resultados y capturas deben documentarse según se realicen. **No se consideran pruebas aprobadas únicamente por haber diseñado los casos o creado la incidencia.**
+## Seguridad y limitaciones
 
-## Alcance y advertencias
+Este sistema es una **demostración académica**, no una aplicación de producción. No acepta pagos bancarios reales. Para pruebas usar datos ficticios. La consulta por folio y teléfono y las sesiones actuales no sustituyen los controles de seguridad de un servicio comercial; también faltan verificaciones finales de seguridad y despliegue.
 
-Este es un **prototipo académico**, no una tienda en línea de producción. No procesa pagos reales, no utiliza autenticación segura ni sincroniza pedidos entre dispositivos. Las fotografías utilizadas para demostrar la interfaz deben contar con autorización antes de emplearse comercialmente; algunas son imágenes de prueba.
+No subir a GitHub archivos `.env`, dependencias instaladas (`node_modules`), respaldos SQL con registros personales ni contraseñas.
 
 ---
 
-**Miga & Miel — Proyecto de Desarrollo de Software · Versión documental actualizada: 9 de noviembre de 2026.**
+**Versión documental:** 4 de diciembre de 2026.
